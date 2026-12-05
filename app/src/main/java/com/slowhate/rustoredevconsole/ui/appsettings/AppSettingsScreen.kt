@@ -31,6 +31,8 @@ fun AppSettingsScreen(
     onBack: () -> Unit,
     onDonate: () -> Unit,
     onPrivacyPolicy: () -> Unit,
+    notifyModeration: Boolean,
+    onNotifyModerationChange: (Boolean) -> Unit,
     ) {
     var showForm by remember { mutableStateOf(false) }
     var editId by remember { mutableStateOf<String?>(null) }
@@ -73,6 +75,19 @@ fun AppSettingsScreen(
                     label = { Text(label) }
                 )
             }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Уведомления",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            SettingSwitchRow("Статусы модерации", notifyModeration, onNotifyModerationChange)
+            Text(
+                text = "Сообщим, когда статус версии изменится — например, пройдёт модерацию.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         HorizontalDivider()
@@ -215,5 +230,20 @@ fun AppSettingsScreen(
                 TextButton(onClick = { deleteId = null }) { Text("Отмена") }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

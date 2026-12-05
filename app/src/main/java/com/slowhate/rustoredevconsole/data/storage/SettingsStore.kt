@@ -1,6 +1,7 @@
 package com.slowhate.rustoredevconsole.data.storage
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -27,6 +28,14 @@ class SettingsStore(private val context: Context) {
 
     private val storeKey = stringPreferencesKey("store_json")
     private val themeKey = stringPreferencesKey("theme")
+
+    private val notifyKey = booleanPreferencesKey("notify_moderation")
+
+    val notifyModeration: Flow<Boolean> = context.dataStore.data.map { it[notifyKey] ?: false }
+
+    suspend fun saveNotifyModeration(value: Boolean) {
+        context.dataStore.edit { it[notifyKey] = value }
+    }
 
     val theme: Flow<String> = context.dataStore.data.map { it[themeKey] ?: "system" }
 
@@ -193,5 +202,21 @@ class SettingsStore(private val context: Context) {
                 )
             }
         } catch (_: Exception) { emptyList() }
+    }
+
+    private val statusSnapshotKey = stringPreferencesKey("status_snapshot")
+
+    suspend fun saveStatusSnapshot(snapshot: Map<String, String>) {
+        context.dataStore.edit { prefs ->
+            prefs[statusSnapshotKey] = snapshot.entries.joinToString("|") { "${it.key}=${it.value}" }
+        }
+    }
+
+    suspend fun loadStatusSnapshot(): Map<String, String> {
+        val raw = context.dataStore.data.first()[statusSnapshotKey] ?: return emptyMap()
+        return raw.split("|").mapNotNull { s ->
+            val i = s.indexOf('=')
+            if (i > 0) s.substring(0, i) to s.substring(i + 1) else null
+        }.toMap()
     }
 }

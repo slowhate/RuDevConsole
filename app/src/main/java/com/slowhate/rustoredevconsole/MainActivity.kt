@@ -31,6 +31,7 @@ import com.slowhate.rustoredevconsole.ui.versions.VersionsScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.slowhate.rustoredevconsole.work.ModerationWorker
 
 fun openDonatePage(context: android.content.Context) {
     context.startActivity(
@@ -62,6 +63,59 @@ class MainActivity : ComponentActivity() {
             // Тема: читаем из DataStore, применяем через MaterialTheme
             var theme by remember { mutableStateOf("system") }
             LaunchedEffect(Unit) { theme = settings.theme.first() }
+            var notifyModeration by remember { mutableStateOf(false) }
+
+            fun scheduleModerationPoll(enabled: Boolean) {
+                val wm = androidx.work.WorkManager.getInstance(applicationContext)
+                if (enabled) {
+                    wm.enqueueUniquePeriodicWork(
+                        "moderation_poll",
+                        androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                        androidx.work.PeriodicWorkRequestBuilder<ModerationWorker>(
+                            15, java.util.concurrent.TimeUnit.MINUTES
+                        ).build()
+                    )
+                } else {
+                    wm.cancelUniqueWork("moderation_poll")
+                }
+            }
+
+            val notifPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    notifyModeration = true
+                    scope.launch { settings.saveNotifyModeration(true) }
+                    scheduleModerationPoll(true)
+                }
+                // если отклонил — переключатель остаётся выключенным
+            }
+
+            fun onNotifyToggle(on: Boolean) {
+                if (on) {
+                    val grantedNow = android.os.Build.VERSION.SDK_INT < 33 ||
+                            androidx.core.content.ContextCompat.checkSelfPermission(
+                                applicationContext,
+                                android.Manifest.permission.POST_NOTIFICATIONS
+                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (grantedNow) {
+                        notifyModeration = true
+                        scope.launch { settings.saveNotifyModeration(true) }
+                        scheduleModerationPoll(true)
+                    } else {
+                        notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                } else {
+                    notifyModeration = false
+                    scope.launch { settings.saveNotifyModeration(false) }
+                    scheduleModerationPoll(false)
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                notifyModeration = settings.notifyModeration.first()
+                if (notifyModeration) scheduleModerationPoll(true)
+            }
 
             val darkTheme = when (theme) {
                 "dark" -> true
@@ -266,6 +320,8 @@ class MainActivity : ComponentActivity() {
                                         onPrivacyPolicy = {
                                             openPrivacyPolicy(applicationContext)
                                         },
+                                        notifyModeration = notifyModeration,
+                                        onNotifyModerationChange = { onNotifyToggle(it) },
                                         )
                                 } else if (selectedApp == null) {
                                     AppsScreen(
