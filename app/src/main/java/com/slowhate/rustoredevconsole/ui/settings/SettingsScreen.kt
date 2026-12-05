@@ -11,6 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.withStyle
 
 @Composable
 fun SettingsScreen(
@@ -32,7 +36,11 @@ fun SettingsScreen(
     ) {
         Text("Вход в RuStore Dev Console", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Данные ключа можно взять в веб-консоли RuStore: Компания → API RuStore.",
+            buildAnnotatedString {
+                append("Неофициальный клиент для управления кабинетами разработчика RuStore. Данные ключа можно взять в веб-консоли RuStore: Приложение ")
+                withStyle(SpanStyle(baselineShift = BaselineShift(0.2f))) { append("→") }
+                append(" API RuStore.")
+            },
             style = MaterialTheme.typography.bodySmall
         )
 
