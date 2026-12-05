@@ -1,6 +1,7 @@
 package com.slowhate.rustoredevconsole.data
 
 import com.slowhate.rustoredevconsole.data.model.Application
+import com.slowhate.rustoredevconsole.data.model.DevResponse
 import com.slowhate.rustoredevconsole.data.model.Review
 import com.slowhate.rustoredevconsole.data.model.Version
 import com.slowhate.rustoredevconsole.data.model.VersionDetail
@@ -18,14 +19,14 @@ object DemoData {
             appId = 2L,
             appName = "Заметки Плюс",
             packageName = "com.demo.notes",
-            appStatus = "ACTIVE",
+            appStatus = "DRAFT",
             companyName = "Demo Company"
         ),
         Application(
             appId = 3L,
-            appName = "Погода Демо",
-            packageName = "com.demo.weather",
-            appStatus = "DRAFT",
+            appName = "RuDevConsole",
+            packageName = "com.slowhate.rudevconsole",
+            appStatus = "ACTIVE",
             companyName = "Demo Company"
         )
     )
@@ -76,7 +77,9 @@ object DemoData {
             dislikeCounter = 0,
             appVersionName = "1.1.0",
             edited = false,
-            devResponses = emptyList()
+            devResponses = listOf(
+                DevResponse("Рады, что пригодилось! Спасибо за отзыв.", "2026-11-28")
+            )
         ),
         Review(
             commentId = 102L,
@@ -87,6 +90,19 @@ object DemoData {
             commentText = "Работает стабильно, но не хватает фильтра отзывов.",
             likeCounter = 1,
             dislikeCounter = 0,
+            appVersionName = "1.1.0",
+            edited = false,
+            devResponses = emptyList()
+        ),
+        Review(
+            commentId = 103L,
+            userName = "Дмитрий",
+            appRating = 1,
+            commentStatus = "PUBLISHED",
+            commentDate = "2026-12-02",
+            commentText = "Не нашёл, где ответить на отзыв, ставлю единицу.",
+            likeCounter = 0,
+            dislikeCounter = 2,
             appVersionName = "1.1.0",
             edited = false,
             devResponses = emptyList()

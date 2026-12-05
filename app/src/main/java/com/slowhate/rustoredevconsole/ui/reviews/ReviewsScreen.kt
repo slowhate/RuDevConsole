@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 @Composable
 fun ReviewsScreen(
@@ -30,6 +32,13 @@ fun ReviewsScreen(
 ) {
     var answeringId by remember { mutableStateOf<Long?>(null) }
     var answerText by remember { mutableStateOf("") }
+    var filterRating by remember { mutableStateOf<Int?>(null) }
+    var onlyUnanswered by remember { mutableStateOf(false) }
+
+    val shownReviews = reviews.filter { r ->
+        (filterRating == null || r.appRating == filterRating) &&
+                (!onlyUnanswered || r.devResponses.isNullOrEmpty())
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -44,6 +53,40 @@ fun ReviewsScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.offset(x = (-4).dp)
             )
+        }
+
+        if (reviews.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = filterRating == null && !onlyUnanswered,
+                    onClick = {
+                        filterRating = null
+                        onlyUnanswered = false
+                    },
+                    label = { Text("Все") }
+                )
+                FilterChip(
+                    selected = onlyUnanswered,
+                    onClick = { onlyUnanswered = !onlyUnanswered },
+                    label = { Text("Без ответа") }
+                )
+                listOf(5, 4, 3, 2, 1).forEach { r ->
+                    FilterChip(
+                        selected = filterRating == r && !onlyUnanswered,
+                        onClick = {
+                            filterRating = if (filterRating == r) null else r
+                            onlyUnanswered = false
+                        },
+                        label = { Text("$r ★") }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
 
         when {
@@ -68,8 +111,17 @@ fun ReviewsScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
+            shownReviews.isEmpty() -> Box(
+                Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "Нет отзывов по выбранному фильтру.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(reviews) { r ->
+                items(shownReviews) { r ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Row(
