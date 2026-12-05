@@ -32,6 +32,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+fun openDonatePage(context: android.content.Context) {
+    context.startActivity(
+        android.content.Intent(
+            android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://pay.cloudtips.ru/p/e34adb65")
+        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+}
+
+fun openPrivacyPolicy(context: android.content.Context) {
+    context.startActivity(
+        android.content.Intent(
+            android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://slowhate.github.io/RuDevConsole/")
+        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+}
+
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -240,8 +259,14 @@ class MainActivity : ComponentActivity() {
                                                 "Подключение работает"
                                             )
                                         },
-                                        onBack = { showSettings = false }
-                                    )
+                                        onBack = { showSettings = false },
+                                        onDonate = {
+                                            openDonatePage(applicationContext)
+                                        },
+                                        onPrivacyPolicy = {
+                                            openPrivacyPolicy(applicationContext)
+                                        },
+                                        )
                                 } else if (selectedApp == null) {
                                     AppsScreen(
                                         loading = appsLoading,
@@ -371,6 +396,8 @@ class MainActivity : ComponentActivity() {
 
                                         // Загрузка сборки
                                         var showUploadDialog by remember { mutableStateOf(false) }
+                                        var manualUpload by remember { mutableStateOf(false) }
+                                        var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
                                         var uploadName by remember { mutableStateOf("") }
                                         var uploadCode by remember { mutableStateOf("") }
                                         var uploading by remember { mutableStateOf(false) }
@@ -388,6 +415,20 @@ class MainActivity : ComponentActivity() {
                                             val (list, err) = client.getVersions(pn)
                                             versionsList = list
                                             versionsError = err
+                                        }
+                                        suspend fun uploadBuild(pn: String, name: String, code: Long, uri: android.net.Uri) {
+                                            uploading = true
+                                            uploadStatus = null
+                                            val (draftId, draftErr) = client.createDraft(pn, name, code)
+                                            if (draftId == null) {
+                                                uploading = false
+                                                uploadStatus = draftErr
+                                            } else {
+                                                val err = client.uploadFile(pn, draftId, uri)
+                                                uploading = false
+                                                uploadStatus = err ?: "Сборка $name (code $code) загружена в черновик."
+                                                if (err == null) reloadVersions(pn)
+                                            }
                                         }
 
                                         LaunchedEffect(app.appId) {
@@ -434,36 +475,59 @@ class MainActivity : ComponentActivity() {
                                         val apkPicker = rememberLauncherForActivityResult(
                                             ActivityResultContracts.OpenDocument()
                                         ) { uri ->
-                                            val pn = app.packageName
                                             if (uri == null) return@rememberLauncherForActivityResult
                                             if (demo) {
                                                 uploadStatus = "В демо-режиме загрузка недоступна"
                                                 return@rememberLauncherForActivityResult
                                             }
+                                            val pn = app.packageName
                                             if (pn == null) {
                                                 uploadStatus = "У приложения нет packageName — загрузка невозможна."
-                                                return@rememberLauncherForActivityResult
-                                            }
-                                            val code = uploadCode.toLongOrNull()
-                                            if (code == null) {
-                                                uploadStatus = "Некорректный versionCode."
                                                 return@rememberLauncherForActivityResult
                                             }
                                             scope.launch {
                                                 uploading = true
                                                 uploadStatus = null
-                                                val (draftId, draftErr) = client.createDraft(pn, uploadName, code)
-                                                if (draftId == null) {
+                                                // PackageManager читает только файл — копируем из провайдера в кэш
+                                                val tmp = java.io.File(applicationContext.cacheDir, "upload_tmp.apk")
+                                                val copied = try {
+                                                    applicationContext.contentResolver.openInputStream(uri)?.use { input ->
+                                                        tmp.outputStream().use { input.copyTo(it) }
+                                                    }
+                                                    true
+                                                } catch (e: Exception) {
+                                                    false
+                                                }
+                                                if (!copied) {
                                                     uploading = false
-                                                    uploadStatus = draftErr
-                                                } else {
-                                                    val err = client.uploadFile(pn, draftId, uri)
-                                                    uploading = false
-                                                    uploadStatus = err ?: "Сборка загружена в черновик $uploadName."
-                                                    if (err == null) reloadVersions(pn)
+                                                    uploadStatus = "Не удалось прочитать выбранный файл"
+                                                    return@launch
+                                                }
+                                                val info = applicationContext.packageManager
+                                                    .getPackageArchiveInfo(tmp.absolutePath, 0)
+                                                tmp.delete()
+                                                when {
+                                                    info == null -> {
+                                                        // Не APK — скорее всего AAB, парсить нечем
+                                                        uploading = false
+                                                        pendingUri = uri
+                                                        manualUpload = true
+                                                        uploadName = ""
+                                                        uploadCode = ""
+                                                        showUploadDialog = true
+                                                    }
+                                                    info.packageName != pn -> {
+                                                        uploading = false
+                                                        uploadStatus =
+                                                            "Это сборка другого приложения: ${info.packageName}. Ожидался $pn"
+                                                    }
+                                                    else -> {
+                                                        uploading = false
+                                                        val name = info.versionName ?: ""
+                                                        uploadBuild(pn, name, info.longVersionCode, uri)
+                                                    }
                                                 }
                                             }
-                                            showUploadDialog = false
                                         }
 
                                         VersionsScreen(
@@ -543,10 +607,14 @@ class MainActivity : ComponentActivity() {
                                             ratingValue = ratingValue,
                                             ratingCount = ratingCount,
                                             onStartUpload = {
+                                                if (demo) {
+                                                    uploadStatus = "В демо-режиме загрузка недоступна"
+                                                    return@VersionsScreen
+                                                }
                                                 uploadName = ""
                                                 uploadCode = ""
                                                 uploadStatus = null
-                                                showUploadDialog = true
+                                                apkPicker.launch(arrayOf("*/*"))
                                             },
                                             uploading = uploading,
                                             uploadStatus = uploadStatus,
@@ -582,26 +650,33 @@ class MainActivity : ComponentActivity() {
 
                                         if (showUploadDialog) {
                                             AlertDialog(
-                                                onDismissRequest = { if (!uploading) showUploadDialog = false },
-                                                title = { Text("Новая сборка") },
+                                                onDismissRequest = {
+                                                    if (!uploading) {
+                                                        showUploadDialog = false
+                                                        manualUpload = false
+                                                        pendingUri = null
+                                                    }
+                                                },
+                                                title = { Text("Данные сборки") },
                                                 text = {
                                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Text(
-                                                            "Будет создан новый черновик версии. " +
-                                                                    "Если черновик уже существует, он удалится автоматически.",
+                                                            "Имя и код версии не удалось прочитать из файла " +
+                                                                    "(так бывает у AAB-сборок). Введите их вручную — " +
+                                                                    "они должны совпадать с данными сборки.",
                                                             style = MaterialTheme.typography.bodySmall
                                                         )
                                                         OutlinedTextField(
                                                             value = uploadName,
                                                             onValueChange = { uploadName = it },
-                                                            label = { Text("versionName (напр. 1.2.0)") },
+                                                            label = { Text("versionName (напр. 2.261205)") },
                                                             singleLine = true,
                                                             modifier = Modifier.fillMaxWidth()
                                                         )
                                                         OutlinedTextField(
                                                             value = uploadCode,
                                                             onValueChange = { uploadCode = it },
-                                                            label = { Text("versionCode (напр. 12)") },
+                                                            label = { Text("versionCode (напр. 261205)") },
                                                             singleLine = true,
                                                             keyboardOptions = KeyboardOptions(
                                                                 keyboardType = KeyboardType.Number
@@ -612,16 +687,28 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 confirmButton = {
                                                     TextButton(
-                                                        onClick = { apkPicker.launch(arrayOf("*/*")) },
+                                                        onClick = {
+                                                            showUploadDialog = false
+                                                            manualUpload = false
+                                                            val u = pendingUri
+                                                            pendingUri = null
+                                                            val pn = app.packageName
+                                                            if (u != null && pn != null) {
+                                                                scope.launch {
+                                                                    uploadBuild(pn, uploadName, uploadCode.toLong(), u)
+                                                                }
+                                                            }
+                                                        },
                                                         enabled = !uploading &&
                                                                 uploadName.isNotBlank() &&
                                                                 uploadCode.toLongOrNull() != null
-                                                    ) { Text("Выбрать APK/AAB") }
+                                                    ) { Text("Загрузить") }
                                                 },
                                                 dismissButton = {
-                                                    TextButton(onClick = { showUploadDialog = false }) {
-                                                        Text("Отмена")
-                                                    }
+                                                    TextButton(onClick = {
+                                                        showUploadDialog = false
+                                                        pendingUri = null
+                                                    }) { Text("Отмена") }
                                                 }
                                             )
                                         }

@@ -91,7 +91,7 @@ fun AppsScreen(
                                     label = { Text(statusLabel(status)) },
                                     colors = AssistChipDefaults.assistChipColors(
                                         containerColor = when (status) {
-                                            "ACTIVE", "PUBLISHED" -> MaterialTheme.colorScheme.primaryContainer
+                                            "ACTIVE" -> MaterialTheme.colorScheme.primaryContainer
                                             "TAKEN_FOR_MODERATION", "MODERATION", "AUTO_CHECK", "READY_FOR_PUBLICATION" ->
                                                 MaterialTheme.colorScheme.tertiaryContainer
                                             "REJECTED_BY_MODERATOR", "REJECTED_BY_SECURITY", "AUTO_CHECK_FAILED" ->

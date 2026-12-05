@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import com.slowhate.rustoredevconsole.data.model.Version
 import com.slowhate.rustoredevconsole.data.model.VersionDetail
 import com.slowhate.rustoredevconsole.ui.common.statusLabel
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+
 
 @Composable
 fun VersionsScreen(
@@ -54,7 +56,12 @@ fun VersionsScreen(
     var openDetailId by remember { mutableStateOf<Long?>(null) }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        TextButton(onClick = onBack) { Text("← Назад") }
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.offset(x = (-12).dp)
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -315,6 +322,7 @@ fun VersionsScreen(
     }
 
     if (openDetailId != null) {
+        val listVersion = versions.firstOrNull { it.versionId == openDetailId }
         AlertDialog(
             onDismissRequest = {
                 openDetailId = null
@@ -330,12 +338,14 @@ fun VersionsScreen(
                     detailError != null -> Text(detailError, color = MaterialTheme.colorScheme.error)
                     detail != null -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            "${detail.versionName ?: "?"} (code ${detail.versionCode ?: "?"})",
+                            "${detail.versionName ?: listVersion?.versionName ?: "?"} " +
+                                    "(code ${detail.versionCode ?: listVersion?.versionCode ?: "?"})",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        detail.versionStatus?.let {
-                            Text("Статус: ${statusLabel(it)}")
-                        }
+                        Text(
+                            "Статус: ${detail.versionStatus?.let { statusLabel(it) }
+                                ?: listVersion?.versionStatus?.let { statusLabel(it) } ?: "?"}"
+                        )
                         detail.publishType?.let {
                             val pt = when (it) {
                                 "INSTANTLY" -> "Автоматическая"

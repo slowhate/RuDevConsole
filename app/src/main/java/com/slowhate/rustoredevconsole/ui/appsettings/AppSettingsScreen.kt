@@ -7,10 +7,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 data class ProfileUi(val id: String, val name: String, val isActive: Boolean)
@@ -26,8 +28,10 @@ fun AppSettingsScreen(
     onUpdateProfile: (id: String, name: String, keyId: String, privateKey: String) -> Unit,
     onDeleteProfile: (id: String) -> Unit,
     onSelectProfile: (id: String) -> Unit,
-    onBack: () -> Unit
-) {
+    onBack: () -> Unit,
+    onDonate: () -> Unit,
+    onPrivacyPolicy: () -> Unit,
+    ) {
     var showForm by remember { mutableStateOf(false) }
     var editId by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
@@ -42,8 +46,19 @@ fun AppSettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TextButton(onClick = onBack) { Text("← Назад") }
-        Text("Настройки приложения", style = MaterialTheme.typography.headlineSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.offset(x = (-12).dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+            }
+            Text(
+                "Настройки приложения",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.offset(x = (-4).dp)
+            )
+        }
 
         Text("Тема", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,6 +174,30 @@ fun AppSettingsScreen(
                 else MaterialTheme.colorScheme.error
             )
         }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Поддержать автора",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Если приложение помогает вам — можно сказать спасибо небольшим переводом. Откроется страница доната в браузере.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = onDonate, modifier = Modifier.fillMaxWidth()) {
+                Text("☕ Поддержать")
+            }
+        }
+        TextButton(onClick = onPrivacyPolicy, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Политика конфиденциальности",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
     }
 
     deleteId?.let { id ->

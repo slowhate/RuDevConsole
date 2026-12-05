@@ -55,7 +55,7 @@ android {
     }
     signingConfigs {
         create("release") {
-            storeFile = file("./keyApp")
+            storeFile = file("../keyApp")
             storePassword = project.findProperty("KEYSTORE_PASS") as? String
             keyAlias = project.findProperty("KEY_ALIAS") as? String
             keyPassword = project.findProperty("KEYSTORE_PASS") as? String
