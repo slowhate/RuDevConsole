@@ -272,7 +272,11 @@ class MainActivity : ComponentActivity() {
                                             val err = client.checkConnection()
                                             busy = false
                                             status = if (err == null) "✓ $okText" else "✗ $err"
-                                            if (err == null) dataVersion++
+                                            if (err == null) {
+                                                demo = false
+                                                appsLoading = true
+                                                dataVersion++
+                                            }
                                         }
                                     }
 
@@ -303,8 +307,17 @@ class MainActivity : ComponentActivity() {
                                             scope.launch {
                                                 settings.deleteProfile(id)
                                                 client.resetToken()
-                                                status = "Профиль удалён"
-                                                dataVersion++
+                                                val remaining = settings.profiles.first()
+                                                if (remaining.isEmpty()) {
+                                                    demo = false
+                                                    showSettings = false
+                                                    screen = "settings"
+                                                } else {
+                                                    demo = false
+                                                    appsLoading = true
+                                                    status = "Профиль удалён"
+                                                    dataVersion++
+                                                }
                                             }
                                         },
                                         onSelectProfile = { id ->
