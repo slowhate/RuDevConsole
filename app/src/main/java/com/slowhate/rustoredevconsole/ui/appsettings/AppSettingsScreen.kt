@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.slowhate.rustoredevconsole.AppLinks
+import myapps.core.SupportAuthorSection
 
 data class ProfileUi(val id: String, val name: String, val isActive: Boolean)
 
@@ -29,8 +31,6 @@ fun AppSettingsScreen(
     onDeleteProfile: (id: String) -> Unit,
     onSelectProfile: (id: String) -> Unit,
     onBack: () -> Unit,
-    onDonate: () -> Unit,
-    onPrivacyPolicy: () -> Unit,
     notifyModeration: Boolean,
     onNotifyModerationChange: (Boolean) -> Unit,
     ) {
@@ -190,29 +190,10 @@ fun AppSettingsScreen(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Поддержать автора",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Если приложение помогает вам — можно сказать спасибо небольшим переводом. Откроется страница доната в браузере.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            TextButton(onClick = onDonate, modifier = Modifier.fillMaxWidth()) {
-                Text("☕ Поддержать")
-            }
-        }
-        TextButton(onClick = onPrivacyPolicy, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Политика конфиденциальности",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-
+        SupportAuthorSection(
+            donateUrl = AppLinks.DONATE,
+            privacyUrl = AppLinks.PRIVACY
+        )
     }
 
     deleteId?.let { id ->

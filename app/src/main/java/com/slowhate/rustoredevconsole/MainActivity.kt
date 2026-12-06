@@ -33,25 +33,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.slowhate.rustoredevconsole.work.ModerationWorker
 
-fun openDonatePage(context: android.content.Context) {
-    context.startActivity(
-        android.content.Intent(
-            android.content.Intent.ACTION_VIEW,
-            android.net.Uri.parse("https://pay.cloudtips.ru/p/e34adb65")
-        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    )
-}
-
-fun openPrivacyPolicy(context: android.content.Context) {
-    context.startActivity(
-        android.content.Intent(
-            android.content.Intent.ACTION_VIEW,
-            android.net.Uri.parse("https://slowhate.github.io/RuDevConsole/")
-        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    )
-}
-
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -327,12 +308,6 @@ class MainActivity : ComponentActivity() {
                                             )
                                         },
                                         onBack = { showSettings = false },
-                                        onDonate = {
-                                            openDonatePage(applicationContext)
-                                        },
-                                        onPrivacyPolicy = {
-                                            openPrivacyPolicy(applicationContext)
-                                        },
                                         notifyModeration = notifyModeration,
                                         onNotifyModerationChange = { onNotifyToggle(it) },
                                         )

@@ -34,3 +34,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "RuStoreDevConsole"
 include(":app")
+include(":core")
+project(":core").projectDir = file("gradle-base/core")
