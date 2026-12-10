@@ -32,6 +32,8 @@ fun AppSettingsScreen(
     profiles: List<ProfileUi>,
     busy: Boolean,
     status: String?,
+    section: String?,
+    onSectionChange: (String?) -> Unit,
     onAddProfile: (name: String, keyId: String, privateKey: String) -> Unit,
     onUpdateProfile: (id: String, name: String, keyId: String, privateKey: String) -> Unit,
     onDeleteProfile: (id: String) -> Unit,
@@ -41,13 +43,12 @@ fun AppSettingsScreen(
     onNotifyModerationChange: (Boolean) -> Unit,
     onProfilesSync: () -> Unit = {}
 ) {
-    var section by remember { mutableStateOf<String?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         SettingsHub(
             notifyModeration = notifyModeration,
             onNotifyModerationChange = onNotifyModerationChange,
-            onOpen = { section = it },
+            onOpen = { onSectionChange(it) },
             onBack = onBack
         )
 
@@ -62,7 +63,7 @@ fun AppSettingsScreen(
                     "appearance" -> AppearanceSection(
                         theme = theme,
                         onThemeChange = onThemeChange,
-                        onBack = { section = null }
+                        onBack = { onSectionChange(null) }
                     )
                     "profiles" -> ProfilesSection(
                         profiles = profiles,
@@ -73,12 +74,12 @@ fun AppSettingsScreen(
                         onDeleteProfile = onDeleteProfile,
                         onSelectProfile = onSelectProfile,
                         onProfilesSync = onProfilesSync,
-                        onBack = { section = null }
+                        onBack = { onSectionChange(null) }
                     )
                     "notifications" -> NotificationsSection(
                         notifyModeration = notifyModeration,
                         onNotifyModerationChange = onNotifyModerationChange,
-                        onBack = { section = null }
+                        onBack = { onSectionChange(null) }
                     )
                 }
             }

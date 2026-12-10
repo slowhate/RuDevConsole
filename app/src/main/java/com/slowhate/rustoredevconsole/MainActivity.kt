@@ -152,6 +152,8 @@ class MainActivity : ComponentActivity() {
                             "settings" -> Box(Modifier.fillMaxSize()) {
                                 var showProfilesSync by remember { mutableStateOf(false) }
 
+                                BackHandler(enabled = showProfilesSync) { showProfilesSync = false }
+
                                 SettingsScreen(
                                     onCheck = { name, keyId, pk ->
                                         checking = true
@@ -228,6 +230,7 @@ class MainActivity : ComponentActivity() {
 
                             "main" -> {
                                 var showSettings by remember { mutableStateOf(false) }
+                                var settingsSection by remember { mutableStateOf<String?>(null) }
                                 var showProfilesSync by remember { mutableStateOf(false) }
                                 var selectedApp by remember { mutableStateOf<Application?>(null) }
                                 var showReviews by remember { mutableStateOf(false) }
@@ -238,14 +241,17 @@ class MainActivity : ComponentActivity() {
                                 selectedApp?.let { lastApp = it }
                                 val shownApp = selectedApp ?: lastApp
 
-                                // «Назад»: сначала закрывается верхнее окно
+                                // «Назад»: сверху вниз по слоям
                                 BackHandler(enabled = showProfilesSync) { showProfilesSync = false }
-                                BackHandler(enabled = !showProfilesSync && showReviews) { showReviews = false }
-                                BackHandler(enabled = !showProfilesSync && !showReviews && selectedApp != null) {
-                                    selectedApp = null
+                                BackHandler(enabled = !showProfilesSync && settingsSection != null) {
+                                    settingsSection = null
                                 }
-                                BackHandler(enabled = !showProfilesSync && !showReviews && selectedApp == null && showSettings) {
+                                BackHandler(enabled = !showProfilesSync && settingsSection == null && showSettings) {
                                     showSettings = false
+                                }
+                                BackHandler(enabled = !showSettings && showReviews) { showReviews = false }
+                                BackHandler(enabled = !showSettings && !showReviews && selectedApp != null) {
+                                    selectedApp = null
                                 }
 
                                 var appsLoading by remember { mutableStateOf(true) }
@@ -393,6 +399,8 @@ class MainActivity : ComponentActivity() {
                                                     "Подключение работает"
                                                 )
                                             },
+                                            section = settingsSection,
+                                            onSectionChange = { settingsSection = it },
                                             onBack = { showSettings = false },
                                             notifyModeration = notifyModeration,
                                             onNotifyModerationChange = { onNotifyToggle(it) },
