@@ -1,5 +1,7 @@
 package com.slowhate.rustoredevconsole
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.slowhate.rustoredevconsole.data.DemoData
 import com.slowhate.rustoredevconsole.data.api.RustoreClient
 import com.slowhate.rustoredevconsole.data.model.Application
@@ -44,6 +47,14 @@ class MainActivity : ComponentActivity() {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                "moderation_status",
+                "Статусы модерации",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+        )
         setContent {
             val settings = remember { SettingsStore(applicationContext) }
             val client = remember { RustoreClient(applicationContext) }
@@ -82,11 +93,10 @@ class MainActivity : ComponentActivity() {
 
             fun onNotifyToggle(on: Boolean) {
                 if (on) {
-                    val grantedNow = android.os.Build.VERSION.SDK_INT < 33 ||
-                            androidx.core.content.ContextCompat.checkSelfPermission(
-                                applicationContext,
-                                android.Manifest.permission.POST_NOTIFICATIONS
-                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val grantedNow = ContextCompat.checkSelfPermission(
+                        applicationContext,
+                        android.Manifest.permission.POST_NOTIFICATIONS
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     if (grantedNow) {
                         notifyModeration = true
                         scope.launch { settings.saveNotifyModeration(true) }
