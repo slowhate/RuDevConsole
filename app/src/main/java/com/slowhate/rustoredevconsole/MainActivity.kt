@@ -154,6 +154,24 @@ class MainActivity : ComponentActivity() {
 
                                 BackHandler(enabled = showProfilesSync) { showProfilesSync = false }
 
+                                // После закрытия переноса: если профили появились — проверяем ключ и уходим в приложение
+                                fun onSyncClosed() {
+                                    scope.launch {
+                                        val creds = settings.credentials.first()
+                                        if (creds == null) return@launch   // перенос не удался — остаёмся на входе
+                                        checking = true
+                                        client.resetToken()
+                                        val err = client.checkConnection()
+                                        checking = false
+                                        if (err == null) {
+                                            demo = false
+                                            screen = "main"
+                                        }
+                                        // если ключ не проходит — остаёмся на экране входа,
+                                        // пользователь увидит проблему при обычном входе
+                                    }
+                                }
+
                                 SettingsScreen(
                                     onCheck = { name, keyId, pk ->
                                         checking = true
@@ -200,7 +218,10 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         ProfilesSyncScreen(
                                             store = settings,
-                                            onBack = { showProfilesSync = false }
+                                            onBack = {
+                                                showProfilesSync = false
+                                                onSyncClosed()
+                                            }
                                         )
                                     }
                                 }
@@ -850,7 +871,11 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         ProfilesSyncScreen(
                                             store = settings,
-                                            onBack = { showProfilesSync = false }
+                                            onBack = {
+                                                showProfilesSync = false
+                                                appsLoading = true
+                                                dataVersion++
+                                            }
                                         )
                                     }
                                 }
