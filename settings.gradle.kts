@@ -36,3 +36,5 @@ rootProject.name = "RuStoreDevConsole"
 include(":app")
 include(":core")
 project(":core").projectDir = file("gradle-base/core")
+include(":sync")
+project(":sync").projectDir = file("gradle-base/sync")

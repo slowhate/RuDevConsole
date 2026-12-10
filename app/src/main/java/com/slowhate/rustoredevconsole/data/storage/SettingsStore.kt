@@ -219,4 +219,20 @@ class SettingsStore(private val context: Context) {
             if (i > 0) s.substring(0, i) to s.substring(i + 1) else null
         }.toMap()
     }
+    private val syncPinKey = stringPreferencesKey("sync_pin")
+
+    val syncPin: Flow<String> = context.dataStore.data.map { it[syncPinKey] ?: "" }
+
+    suspend fun saveSyncPin(value: String) {
+        context.dataStore.edit { it[syncPinKey] = value.filter { c -> c.isDigit() }.take(6) }
+    }
+
+    /** Снимок профилей для синхронизации: список + активный id */
+    suspend fun profilesSnapshot(): Pair<List<ApiProfile>, String?> =
+        readState(context.dataStore.data.first()[storeKey])
+
+    /** Полная замена профилей пришедшими (та же семантика, что в календарях) */
+    suspend fun replaceProfiles(list: List<ApiProfile>, activeId: String?) =
+        writeProfiles(list, activeId)
+
 }

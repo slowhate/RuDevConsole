@@ -1,11 +1,17 @@
 package com.slowhate.rustoredevconsole
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +33,7 @@ import com.slowhate.rustoredevconsole.ui.appsettings.ProfileUi
 import com.slowhate.rustoredevconsole.ui.apps.AppsScreen
 import com.slowhate.rustoredevconsole.ui.reviews.ReviewsScreen
 import com.slowhate.rustoredevconsole.ui.settings.SettingsScreen
+import com.slowhate.rustoredevconsole.ui.sync.ProfilesSyncScreen
 import com.slowhate.rustoredevconsole.ui.versions.VersionsScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -34,6 +41,7 @@ import kotlinx.coroutines.launch
 import com.slowhate.rustoredevconsole.work.ModerationWorker
 
 class MainActivity : ComponentActivity() {
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -142,6 +150,8 @@ class MainActivity : ComponentActivity() {
                             ) { CircularProgressIndicator() }
 
                             "settings" -> Box(Modifier.fillMaxSize()) {
+                                var showProfilesSync by remember { mutableStateOf(false) }
+
                                 SettingsScreen(
                                     onCheck = { name, keyId, pk ->
                                         checking = true
@@ -158,17 +168,40 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     isChecking = checking,
-                                    result = result
+                                    result = result,
+                                    onProfilesSync = { showProfilesSync = true }
                                 )
+
+                                OutlinedButton(
+                                    onClick = { showProfilesSync = true },
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .padding(bottom = 72.dp)
+                                ) { Text("Перенести с другого устройства") }
                                 TextButton(
                                     onClick = {
                                         demo = true
                                         screen = "main"
                                     },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(24.dp)
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp)
                                 ) { Text("Демо-режим без ключа") }
+
+                                // Секция переноса наезжает поверх входа — как «sync» в календарях
+                                AnimatedVisibility(
+                                    visible = showProfilesSync,
+                                    enter = slideInHorizontally(initialOffsetX = { it }),
+                                    exit = slideOutHorizontally(targetOffsetX = { it })
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        ProfilesSyncScreen(
+                                            store = settings,
+                                            onBack = { showProfilesSync = false }
+                                        )
+                                    }
+                                }
                             }
 
                             "error" -> Column(
@@ -195,16 +228,24 @@ class MainActivity : ComponentActivity() {
 
                             "main" -> {
                                 var showSettings by remember { mutableStateOf(false) }
+                                var showProfilesSync by remember { mutableStateOf(false) }
                                 var selectedApp by remember { mutableStateOf<Application?>(null) }
                                 var showReviews by remember { mutableStateOf(false) }
                                 var dataVersion by remember { mutableStateOf(0) }
 
-                                // «Назад»: настройки → список, отзывы → версии,
-                                // версии → список, список → системное сворачивание
-                                BackHandler(enabled = showSettings) { showSettings = false }
-                                BackHandler(enabled = !showSettings && showReviews) { showReviews = false }
-                                BackHandler(enabled = !showSettings && !showReviews && selectedApp != null) {
+                                // Хвост для анимации выхода: пока окошко уезжает, содержимое живо
+                                var lastApp by remember { mutableStateOf<Application?>(null) }
+                                selectedApp?.let { lastApp = it }
+                                val shownApp = selectedApp ?: lastApp
+
+                                // «Назад»: сначала закрывается верхнее окно
+                                BackHandler(enabled = showProfilesSync) { showProfilesSync = false }
+                                BackHandler(enabled = !showProfilesSync && showReviews) { showReviews = false }
+                                BackHandler(enabled = !showProfilesSync && !showReviews && selectedApp != null) {
                                     selectedApp = null
+                                }
+                                BackHandler(enabled = !showProfilesSync && !showReviews && selectedApp == null && showSettings) {
+                                    showSettings = false
                                 }
 
                                 var appsLoading by remember { mutableStateOf(true) }
@@ -238,524 +279,571 @@ class MainActivity : ComponentActivity() {
                                     appsLoading = false
                                 }
 
-                                if (showSettings) {
-                                    val profiles by settings.profiles.collectAsState(initial = emptyList())
-                                    val activeId by settings.activeProfileId.collectAsState(initial = null)
-                                    var busy by remember { mutableStateOf(false) }
-                                    var status by remember { mutableStateOf<String?>(null) }
-
-                                    fun applyAndCheck(action: suspend () -> Unit, okText: String) {
+                                // Базовый слой — список приложений, всё остальное наезжает поверх
+                                AppsScreen(
+                                    loading = appsLoading,
+                                    error = appsError,
+                                    apps = appsList,
+                                    onRetry = {
                                         scope.launch {
-                                            busy = true
-                                            status = null
-                                            action()
-                                            client.resetToken()
-                                            val err = client.checkConnection()
-                                            busy = false
-                                            status = if (err == null) "✓ $okText" else "✗ $err"
-                                            if (err == null) {
-                                                demo = false
-                                                appsLoading = true
-                                                dataVersion++
+                                            if (demo) {
+                                                appsList = DemoData.apps
+                                                appsError = null
+                                                appsLoading = false
+                                                return@launch
                                             }
-                                        }
-                                    }
-
-                                    AppSettingsScreen(
-                                        theme = theme,
-                                        onThemeChange = { newTheme ->
-                                            theme = newTheme
-                                            scope.launch { settings.saveTheme(newTheme) }
-                                        },
-                                        profiles = profiles.map {
-                                            ProfileUi(it.id, it.name, it.id == activeId)
-                                        },
-                                        busy = busy,
-                                        status = status,
-                                        onAddProfile = { name, keyId, pk ->
-                                            applyAndCheck(
-                                                { settings.addProfile(name, keyId, pk) },
-                                                "Профиль добавлен и проверен"
-                                            )
-                                        },
-                                        onUpdateProfile = { id, name, keyId, pk ->
-                                            applyAndCheck(
-                                                { settings.updateProfile(id, name, keyId, pk) },
-                                                "Профиль обновлён и проверен"
-                                            )
-                                        },
-                                        onDeleteProfile = { id ->
-                                            scope.launch {
-                                                settings.deleteProfile(id)
-                                                client.resetToken()
-                                                val remaining = settings.profiles.first()
-                                                if (remaining.isEmpty()) {
-                                                    demo = false
-                                                    showSettings = false
-                                                    screen = "settings"
+                                            appsLoading = true
+                                            appsError = null
+                                            val (list, err) = client.getApplications()
+                                            if (err == null) {
+                                                appsList = list
+                                                settings.saveAppsCache(list)
+                                            } else {
+                                                val cached = settings.loadAppsCache()
+                                                if (cached.isNotEmpty()) {
+                                                    appsList = cached
+                                                    appsError = "Нет сети — показан сохранённый список. $err"
                                                 } else {
+                                                    appsError = err
+                                                }
+                                            }
+                                            appsLoading = false
+                                        }
+                                    },
+                                    onOpenSettings = { showSettings = true },
+                                    onAppClick = { app -> selectedApp = app }
+                                )
+
+                                // Настройки наезжают поверх списка
+                                AnimatedVisibility(
+                                    visible = showSettings,
+                                    enter = slideInHorizontally(initialOffsetX = { it }),
+                                    exit = slideOutHorizontally(targetOffsetX = { it })
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        val profiles by settings.profiles.collectAsState(initial = emptyList())
+                                        val activeId by settings.activeProfileId.collectAsState(initial = null)
+                                        var busy by remember { mutableStateOf(false) }
+                                        var status by remember { mutableStateOf<String?>(null) }
+
+                                        fun applyAndCheck(action: suspend () -> Unit, okText: String) {
+                                            scope.launch {
+                                                busy = true
+                                                status = null
+                                                action()
+                                                client.resetToken()
+                                                val err = client.checkConnection()
+                                                busy = false
+                                                status = if (err == null) "✓ $okText" else "✗ $err"
+                                                if (err == null) {
                                                     demo = false
                                                     appsLoading = true
-                                                    status = "Профиль удалён"
                                                     dataVersion++
                                                 }
                                             }
-                                        },
-                                        onSelectProfile = { id ->
-                                            applyAndCheck(
-                                                { settings.setActiveProfile(id) },
-                                                "Подключение работает"
-                                            )
-                                        },
-                                        onBack = { showSettings = false },
-                                        notifyModeration = notifyModeration,
-                                        onNotifyModerationChange = { onNotifyToggle(it) },
-                                        )
-                                } else if (selectedApp == null) {
-                                    AppsScreen(
-                                        loading = appsLoading,
-                                        error = appsError,
-                                        apps = appsList,
-                                        onRetry = {
-                                            scope.launch {
-                                                if (demo) {
-                                                    appsList = DemoData.apps
-                                                    appsError = null
-                                                    appsLoading = false
-                                                    return@launch
-                                                }
-                                                appsLoading = true
-                                                appsError = null
-                                                val (list, err) = client.getApplications()
-                                                if (err == null) {
-                                                    appsList = list
-                                                    settings.saveAppsCache(list)
-                                                } else {
-                                                    val cached = settings.loadAppsCache()
-                                                    if (cached.isNotEmpty()) {
-                                                        appsList = cached
-                                                        appsError = "Нет сети — показан сохранённый список. $err"
-                                                    } else {
-                                                        appsError = err
-                                                    }
-                                                }
-                                                appsLoading = false
-                                            }
-                                        },
-                                        onOpenSettings = { showSettings = true },
-                                        onAppClick = { app -> selectedApp = app }
-                                    )
-                                } else {
-                                    val app = selectedApp!!
-
-                                    if (showReviews) {
-                                        var reviewsLoading by remember { mutableStateOf(true) }
-                                        var reviewsError by remember { mutableStateOf<String?>(null) }
-                                        var reviewsList by remember {
-                                            mutableStateOf<List<Review>>(emptyList())
-                                        }
-                                        var answering by remember { mutableStateOf(false) }
-                                        var answerError by remember { mutableStateOf<String?>(null) }
-
-                                        suspend fun loadReviews() {
-                                            val pn = app.packageName ?: return
-                                            val (list, err) = client.getReviews(pn)
-                                            reviewsList = list
-                                            reviewsError = err
                                         }
 
-                                        LaunchedEffect(app.packageName) {
-                                            if (demo) {
-                                                reviewsList = DemoData.reviews
-                                                reviewsLoading = false
-                                                return@LaunchedEffect
-                                            }
-                                            if (app.packageName.isNullOrBlank()) {
-                                                reviewsError = "У этого приложения нет packageName — отзывы доступны только для опубликованных версий."
-                                            } else {
-                                                loadReviews()
-                                            }
-                                            reviewsLoading = false
-                                        }
-
-                                        ReviewsScreen(
-                                            appName = app.appName ?: "",
-                                            loading = reviewsLoading,
-                                            error = reviewsError,
-                                            reviews = reviewsList,
-                                            onRetry = {
+                                        AppSettingsScreen(
+                                            theme = theme,
+                                            onThemeChange = { newTheme ->
+                                                theme = newTheme
+                                                scope.launch { settings.saveTheme(newTheme) }
+                                            },
+                                            profiles = profiles.map {
+                                                ProfileUi(it.id, it.name, it.id == activeId)
+                                            },
+                                            busy = busy,
+                                            status = status,
+                                            onAddProfile = { name, keyId, pk ->
+                                                applyAndCheck(
+                                                    { settings.addProfile(name, keyId, pk) },
+                                                    "Профиль добавлен и проверен"
+                                                )
+                                            },
+                                            onUpdateProfile = { id, name, keyId, pk ->
+                                                applyAndCheck(
+                                                    { settings.updateProfile(id, name, keyId, pk) },
+                                                    "Профиль обновлён и проверен"
+                                                )
+                                            },
+                                            onDeleteProfile = { id ->
                                                 scope.launch {
-                                                    reviewsLoading = true
-                                                    reviewsError = null
-                                                    loadReviews()
-                                                    reviewsLoading = false
+                                                    settings.deleteProfile(id)
+                                                    client.resetToken()
+                                                    val remaining = settings.profiles.first()
+                                                    if (remaining.isEmpty()) {
+                                                        demo = false
+                                                        showSettings = false
+                                                        screen = "settings"
+                                                    } else {
+                                                        demo = false
+                                                        appsLoading = true
+                                                        status = "Профиль удалён"
+                                                        dataVersion++
+                                                    }
                                                 }
                                             },
-                                            onBack = { showReviews = false },
-                                            onAnswer = { commentId, text ->
+                                            onSelectProfile = { id ->
+                                                applyAndCheck(
+                                                    { settings.setActiveProfile(id) },
+                                                    "Подключение работает"
+                                                )
+                                            },
+                                            onBack = { showSettings = false },
+                                            notifyModeration = notifyModeration,
+                                            onNotifyModerationChange = { onNotifyToggle(it) },
+                                            onProfilesSync = { showProfilesSync = true }
+                                        )
+                                    }
+                                }
+
+                                // Окошко приложения наезжает поверх списка; версии — его базовый слой
+                                AnimatedVisibility(
+                                    visible = selectedApp != null,
+                                    enter = slideInHorizontally(initialOffsetX = { it }),
+                                    exit = slideOutHorizontally(targetOffsetX = { it })
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        shownApp?.let { app ->
+                                            var versionsLoading by remember { mutableStateOf(true) }
+                                            var versionsError by remember { mutableStateOf<String?>(null) }
+                                            var versionsList by remember {
+                                                mutableStateOf<List<Version>>(emptyList())
+                                            }
+                                            var busy by remember { mutableStateOf(false) }
+                                            var actionError by remember { mutableStateOf<String?>(null) }
+
+                                            var ratingValue by remember { mutableStateOf<Double?>(null) }
+                                            var ratingCount by remember { mutableStateOf<Int?>(null) }
+
+                                            var detail by remember { mutableStateOf<VersionDetail?>(null) }
+                                            var detailLoading by remember { mutableStateOf(false) }
+                                            var detailError by remember { mutableStateOf<String?>(null) }
+
+                                            var showUploadDialog by remember { mutableStateOf(false) }
+                                            var manualUpload by remember { mutableStateOf(false) }
+                                            var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
+                                            var uploadName by remember { mutableStateOf("") }
+                                            var uploadCode by remember { mutableStateOf("") }
+                                            var uploading by remember { mutableStateOf(false) }
+                                            var uploadStatus by remember { mutableStateOf<String?>(null) }
+
+                                            val moderationStatuses = setOf(
+                                                "TAKEN_FOR_MODERATION", "MODERATION", "AUTO_CHECK"
+                                            )
+                                            var refreshIn by remember { mutableStateOf(60) }
+                                            val timerActive = versionsList.any { it.versionStatus in moderationStatuses }
+
+                                            suspend fun reloadVersions(pn: String) {
+                                                if (demo) return
+                                                val (list, err) = client.getVersions(pn)
+                                                versionsList = list
+                                                versionsError = err
+                                            }
+                                            suspend fun uploadBuild(pn: String, name: String, code: Long, uri: android.net.Uri) {
+                                                uploading = true
+                                                uploadStatus = null
+                                                val (draftId, draftErr) = client.createDraft(pn, name, code)
+                                                if (draftId == null) {
+                                                    uploading = false
+                                                    uploadStatus = draftErr
+                                                } else {
+                                                    val err = client.uploadFile(pn, draftId, uri)
+                                                    uploading = false
+                                                    uploadStatus = err ?: "Сборка $name (code $code) загружена в черновик."
+                                                    if (err == null) reloadVersions(pn)
+                                                }
+                                            }
+
+                                            LaunchedEffect(app.appId) {
+                                                if (demo) {
+                                                    versionsList = DemoData.versions
+                                                    versionsError = null
+                                                    versionsLoading = false
+                                                    return@LaunchedEffect
+                                                }
+                                                if (!app.packageName.isNullOrBlank()) {
+                                                    reloadVersions(app.packageName)
+                                                } else {
+                                                    versionsError =
+                                                        "У черновика без загруженных версий нет packageName — добавьте первую сборку в веб-консоли."
+                                                }
+                                                versionsLoading = false
+                                            }
+
+                                            LaunchedEffect(app.packageName) {
+                                                if (demo) {
+                                                    ratingValue = DemoData.ratingValue
+                                                    ratingCount = DemoData.ratingCount
+                                                    return@LaunchedEffect
+                                                }
+                                                val pn = app.packageName ?: return@LaunchedEffect
+                                                val (rb, _) = client.getRating(pn)
+                                                ratingValue = rb?.averageUserRating
+                                                ratingCount = rb?.totalRatings
+                                            }
+
+                                            LaunchedEffect(app.packageName, timerActive) {
+                                                val pn = app.packageName ?: return@LaunchedEffect
+                                                while (timerActive) {
+                                                    for (i in 60 downTo 1) {
+                                                        refreshIn = i
+                                                        delay(1000)
+                                                    }
+                                                    reloadVersions(pn)
+                                                }
+                                            }
+
+                                            val apkPicker = rememberLauncherForActivityResult(
+                                                ActivityResultContracts.OpenDocument()
+                                            ) { uri ->
+                                                if (uri == null) return@rememberLauncherForActivityResult
+                                                if (demo) {
+                                                    uploadStatus = "В демо-режиме загрузка недоступна"
+                                                    return@rememberLauncherForActivityResult
+                                                }
+                                                val pn = app.packageName
+                                                if (pn == null) {
+                                                    uploadStatus = "У приложения нет packageName — загрузка невозможна."
+                                                    return@rememberLauncherForActivityResult
+                                                }
                                                 scope.launch {
-                                                    if (demo) {
-                                                        answerError = "В демо-режиме ответы недоступны"
+                                                    uploading = true
+                                                    uploadStatus = null
+                                                    val tmp = java.io.File(applicationContext.cacheDir, "upload_tmp.apk")
+                                                    val copied = try {
+                                                        applicationContext.contentResolver.openInputStream(uri)?.use { input ->
+                                                            tmp.outputStream().use { input.copyTo(it) }
+                                                        }
+                                                        true
+                                                    } catch (e: Exception) {
+                                                        false
+                                                    }
+                                                    if (!copied) {
+                                                        uploading = false
+                                                        uploadStatus = "Не удалось прочитать выбранный файл"
                                                         return@launch
                                                     }
-                                                    answering = true
-                                                    answerError = null
-                                                    val pn = app.packageName
-                                                    if (pn.isNullOrBlank()) {
-                                                        answering = false
-                                                        answerError = "packageName недоступен — ответить нельзя."
-                                                    } else {
-                                                        val err = client.answerReview(pn, commentId, text)
-                                                        answering = false
-                                                        if (err == null) {
-                                                            reviewsLoading = true
-                                                            loadReviews()
-                                                            reviewsLoading = false
-                                                        } else {
-                                                            answerError = err
+                                                    val info = applicationContext.packageManager
+                                                        .getPackageArchiveInfo(tmp.absolutePath, 0)
+                                                    tmp.delete()
+                                                    when {
+                                                        info == null -> {
+                                                            uploading = false
+                                                            pendingUri = uri
+                                                            manualUpload = true
+                                                            uploadName = ""
+                                                            uploadCode = ""
+                                                            showUploadDialog = true
+                                                        }
+                                                        info.packageName != pn -> {
+                                                            uploading = false
+                                                            uploadStatus =
+                                                                "Это сборка другого приложения: ${info.packageName}. Ожидался $pn"
+                                                        }
+                                                        else -> {
+                                                            uploading = false
+                                                            val name = info.versionName ?: ""
+                                                            uploadBuild(pn, name, info.longVersionCode, uri)
                                                         }
                                                     }
                                                 }
-                                            },
-                                            answering = answering,
-                                            answerError = answerError
-                                        )
-                                    } else {
-                                        var versionsLoading by remember { mutableStateOf(true) }
-                                        var versionsError by remember { mutableStateOf<String?>(null) }
-                                        var versionsList by remember {
-                                            mutableStateOf<List<Version>>(emptyList())
-                                        }
-                                        var busy by remember { mutableStateOf(false) }
-                                        var actionError by remember { mutableStateOf<String?>(null) }
-
-                                        // Рейтинг приложения
-                                        var ratingValue by remember { mutableStateOf<Double?>(null) }
-                                        var ratingCount by remember { mutableStateOf<Int?>(null) }
-
-                                        // Детали версии
-                                        var detail by remember { mutableStateOf<VersionDetail?>(null) }
-                                        var detailLoading by remember { mutableStateOf(false) }
-                                        var detailError by remember { mutableStateOf<String?>(null) }
-
-                                        // Загрузка сборки
-                                        var showUploadDialog by remember { mutableStateOf(false) }
-                                        var manualUpload by remember { mutableStateOf(false) }
-                                        var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
-                                        var uploadName by remember { mutableStateOf("") }
-                                        var uploadCode by remember { mutableStateOf("") }
-                                        var uploading by remember { mutableStateOf(false) }
-                                        var uploadStatus by remember { mutableStateOf<String?>(null) }
-
-                                        // Таймер автообновления статуса
-                                        val moderationStatuses = setOf(
-                                            "TAKEN_FOR_MODERATION", "MODERATION", "AUTO_CHECK"
-                                        )
-                                        var refreshIn by remember { mutableStateOf(60) }
-                                        val timerActive = versionsList.any { it.versionStatus in moderationStatuses }
-
-                                        suspend fun reloadVersions(pn: String) {
-                                            if (demo) return
-                                            val (list, err) = client.getVersions(pn)
-                                            versionsList = list
-                                            versionsError = err
-                                        }
-                                        suspend fun uploadBuild(pn: String, name: String, code: Long, uri: android.net.Uri) {
-                                            uploading = true
-                                            uploadStatus = null
-                                            val (draftId, draftErr) = client.createDraft(pn, name, code)
-                                            if (draftId == null) {
-                                                uploading = false
-                                                uploadStatus = draftErr
-                                            } else {
-                                                val err = client.uploadFile(pn, draftId, uri)
-                                                uploading = false
-                                                uploadStatus = err ?: "Сборка $name (code $code) загружена в черновик."
-                                                if (err == null) reloadVersions(pn)
                                             }
-                                        }
 
-                                        LaunchedEffect(app.appId) {
-                                            if (demo) {
-                                                versionsList = DemoData.versions
-                                                versionsError = null
-                                                versionsLoading = false
-                                                return@LaunchedEffect
-                                            }
-                                            if (!app.packageName.isNullOrBlank()) {
-                                                reloadVersions(app.packageName)
-                                            } else {
-                                                versionsError =
-                                                    "У черновика без загруженных версий нет packageName — добавьте первую сборку в веб-консоли."
-                                            }
-                                            versionsLoading = false
-                                        }
-
-                                        LaunchedEffect(app.packageName) {
-                                            if (demo) {
-                                                ratingValue = DemoData.ratingValue
-                                                ratingCount = DemoData.ratingCount
-                                                return@LaunchedEffect
-                                            }
-                                            val pn = app.packageName ?: return@LaunchedEffect
-                                            val (rb, _) = client.getRating(pn)
-                                            ratingValue = rb?.averageUserRating
-                                            ratingCount = rb?.totalRatings
-                                        }
-
-                                        // Раз в минуту перечитываем статусы, пока версия на модерации
-                                        LaunchedEffect(app.packageName, timerActive) {
-                                            val pn = app.packageName ?: return@LaunchedEffect
-                                            while (timerActive) {
-                                                for (i in 60 downTo 1) {
-                                                    refreshIn = i
-                                                    delay(1000)
-                                                }
-                                                reloadVersions(pn)
-                                            }
-                                        }
-
-
-                                        val apkPicker = rememberLauncherForActivityResult(
-                                            ActivityResultContracts.OpenDocument()
-                                        ) { uri ->
-                                            if (uri == null) return@rememberLauncherForActivityResult
-                                            if (demo) {
-                                                uploadStatus = "В демо-режиме загрузка недоступна"
-                                                return@rememberLauncherForActivityResult
-                                            }
-                                            val pn = app.packageName
-                                            if (pn == null) {
-                                                uploadStatus = "У приложения нет packageName — загрузка невозможна."
-                                                return@rememberLauncherForActivityResult
-                                            }
-                                            scope.launch {
-                                                uploading = true
-                                                uploadStatus = null
-                                                // PackageManager читает только файл — копируем из провайдера в кэш
-                                                val tmp = java.io.File(applicationContext.cacheDir, "upload_tmp.apk")
-                                                val copied = try {
-                                                    applicationContext.contentResolver.openInputStream(uri)?.use { input ->
-                                                        tmp.outputStream().use { input.copyTo(it) }
+                                            VersionsScreen(
+                                                appName = app.appName ?: "",
+                                                packageName = app.packageName ?: "—",
+                                                loading = versionsLoading,
+                                                error = versionsError,
+                                                versions = versionsList,
+                                                onRetry = {
+                                                    scope.launch {
+                                                        versionsLoading = true
+                                                        versionsError = null
+                                                        app.packageName?.let { reloadVersions(it) }
+                                                        versionsLoading = false
                                                     }
-                                                    true
-                                                } catch (e: Exception) {
-                                                    false
-                                                }
-                                                if (!copied) {
-                                                    uploading = false
-                                                    uploadStatus = "Не удалось прочитать выбранный файл"
-                                                    return@launch
-                                                }
-                                                val info = applicationContext.packageManager
-                                                    .getPackageArchiveInfo(tmp.absolutePath, 0)
-                                                tmp.delete()
-                                                when {
-                                                    info == null -> {
-                                                        // Не APK — скорее всего AAB, парсить нечем
-                                                        uploading = false
-                                                        pendingUri = uri
-                                                        manualUpload = true
-                                                        uploadName = ""
-                                                        uploadCode = ""
-                                                        showUploadDialog = true
+                                                },
+                                                onOpenReviews = { showReviews = true },
+                                                onSubmitForModeration = { v, ptype ->
+                                                    val id = v.versionId ?: return@VersionsScreen
+                                                    val pn = app.packageName
+                                                    if (pn.isNullOrBlank()) return@VersionsScreen
+                                                    scope.launch {
+                                                        if (demo) {
+                                                            actionError = "В демо-режиме действия недоступны"
+                                                            return@launch
+                                                        }
+                                                        busy = true
+                                                        actionError = null
+                                                        var err = client.setDraftPublishType(pn, id, ptype)
+                                                        if (err != null) {
+                                                            err = client.setPublishSettings(pn, id, ptype)
+                                                        }
+                                                        if (err == null) {
+                                                            err = client.submitForModeration(pn, id)
+                                                        }
+                                                        actionError = err
+                                                        if (err == null) reloadVersions(pn)
+                                                        busy = false
                                                     }
-                                                    info.packageName != pn -> {
-                                                        uploading = false
-                                                        uploadStatus =
-                                                            "Это сборка другого приложения: ${info.packageName}. Ожидался $pn"
+                                                },
+                                                onPublish = { v ->
+                                                    val id = v.versionId ?: return@VersionsScreen
+                                                    val pn = app.packageName
+                                                    if (pn.isNullOrBlank()) return@VersionsScreen
+                                                    scope.launch {
+                                                        if (demo) {
+                                                            actionError = "В демо-режиме действия недоступны"
+                                                            return@launch
+                                                        }
+                                                        busy = true
+                                                        actionError = null
+                                                        val err = client.publishVersion(pn, id)
+                                                        actionError = err
+                                                        if (err == null) reloadVersions(pn)
+                                                        busy = false
                                                     }
-                                                    else -> {
-                                                        uploading = false
-                                                        val name = info.versionName ?: ""
-                                                        uploadBuild(pn, name, info.longVersionCode, uri)
+                                                },
+                                                onDeleteDraft = { v ->
+                                                    val id = v.versionId ?: return@VersionsScreen
+                                                    val pn = app.packageName
+                                                    if (pn.isNullOrBlank()) return@VersionsScreen
+                                                    scope.launch {
+                                                        if (demo) {
+                                                            actionError = "В демо-режиме действия недоступны"
+                                                            return@launch
+                                                        }
+                                                        busy = true
+                                                        actionError = null
+                                                        val err = client.deleteDraft(pn, id)
+                                                        actionError = err
+                                                        if (err == null) reloadVersions(pn)
+                                                        busy = false
                                                     }
-                                                }
-                                            }
-                                        }
-
-                                        VersionsScreen(
-                                            appName = app.appName ?: "",
-                                            packageName = app.packageName ?: "—",
-                                            loading = versionsLoading,
-                                            error = versionsError,
-                                            versions = versionsList,
-                                            onRetry = {
-                                                scope.launch {
-                                                    versionsLoading = true
-                                                    versionsError = null
-                                                    app.packageName?.let { reloadVersions(it) }
-                                                    versionsLoading = false
-                                                }
-                                            },
-                                            onOpenReviews = { showReviews = true },
-                                            onSubmitForModeration = { v, ptype ->
-                                                val id = v.versionId ?: return@VersionsScreen
-                                                val pn = app.packageName
-                                                if (pn.isNullOrBlank()) return@VersionsScreen
-                                                scope.launch {
+                                                },
+                                                busy = busy,
+                                                actionError = actionError,
+                                                ratingValue = ratingValue,
+                                                ratingCount = ratingCount,
+                                                onStartUpload = {
                                                     if (demo) {
-                                                        actionError = "В демо-режиме действия недоступны"
-                                                        return@launch
+                                                        uploadStatus = "В демо-режиме загрузка недоступна"
+                                                        return@VersionsScreen
                                                     }
-                                                    busy = true
-                                                    actionError = null
-                                                    var err = client.setDraftPublishType(pn, id, ptype)
-                                                    if (err != null) {
-                                                        err = client.setPublishSettings(pn, id, ptype)
-                                                    }
-                                                    if (err == null) {
-                                                        err = client.submitForModeration(pn, id)
-                                                    }
-                                                    actionError = err
-                                                    if (err == null) reloadVersions(pn)
-                                                    busy = false
-                                                }
-                                            },
-                                            onPublish = { v ->
-                                                val id = v.versionId ?: return@VersionsScreen
-                                                val pn = app.packageName
-                                                if (pn.isNullOrBlank()) return@VersionsScreen
-                                                scope.launch {
+                                                    uploadName = ""
+                                                    uploadCode = ""
+                                                    uploadStatus = null
+                                                    apkPicker.launch(arrayOf("*/*"))
+                                                },
+                                                uploading = uploading,
+                                                uploadStatus = uploadStatus,
+                                                onOpenDetail = { id ->
                                                     if (demo) {
-                                                        actionError = "В демо-режиме действия недоступны"
-                                                        return@launch
+                                                        detail = DemoData.detail
+                                                        detailLoading = false
+                                                        detailError = null
+                                                        return@VersionsScreen
                                                     }
-                                                    busy = true
-                                                    actionError = null
-                                                    val err = client.publishVersion(pn, id)
-                                                    actionError = err
-                                                    if (err == null) reloadVersions(pn)
-                                                    busy = false
-                                                }
-                                            },
-                                            onDeleteDraft = { v ->
-                                                val id = v.versionId ?: return@VersionsScreen
-                                                val pn = app.packageName
-                                                if (pn.isNullOrBlank()) return@VersionsScreen
-                                                scope.launch {
-                                                    if (demo) {
-                                                        actionError = "В демо-режиме действия недоступны"
-                                                        return@launch
+                                                    val pn = app.packageName ?: return@VersionsScreen
+                                                    scope.launch {
+                                                        detailLoading = true
+                                                        detailError = null
+                                                        detail = null
+                                                        val (d, err) = client.getVersionDetail(pn, id)
+                                                        detail = d
+                                                        detailError = err
+                                                        detailLoading = false
                                                     }
-                                                    busy = true
-                                                    actionError = null
-                                                    val err = client.deleteDraft(pn, id)
-                                                    actionError = err
-                                                    if (err == null) reloadVersions(pn)
-                                                    busy = false
-                                                }
-                                            },
-                                            busy = busy,
-                                            actionError = actionError,
-                                            ratingValue = ratingValue,
-                                            ratingCount = ratingCount,
-                                            onStartUpload = {
-                                                if (demo) {
-                                                    uploadStatus = "В демо-режиме загрузка недоступна"
-                                                    return@VersionsScreen
-                                                }
-                                                uploadName = ""
-                                                uploadCode = ""
-                                                uploadStatus = null
-                                                apkPicker.launch(arrayOf("*/*"))
-                                            },
-                                            uploading = uploading,
-                                            uploadStatus = uploadStatus,
-                                            onOpenDetail = { id ->
-                                                if (demo) {
-                                                    detail = DemoData.detail
-                                                    detailLoading = false
-                                                    detailError = null
-                                                    return@VersionsScreen
-                                                }
-                                                val pn = app.packageName ?: return@VersionsScreen
-                                                scope.launch {
-                                                    detailLoading = true
-                                                    detailError = null
+                                                },
+                                                onCloseDetail = {
                                                     detail = null
-                                                    val (d, err) = client.getVersionDetail(pn, id)
-                                                    detail = d
-                                                    detailError = err
-                                                    detailLoading = false
-                                                }
-                                            },
-                                            onCloseDetail = {
-                                                detail = null
-                                                detailError = null
-                                            },
-                                            detail = detail,
-                                            detailLoading = detailLoading,
-                                            detailError = detailError,
-                                            refreshIn = refreshIn,
-                                            timerActive = timerActive,
-                                            onBack = { selectedApp = null }
-                                        )
+                                                    detailError = null
+                                                },
+                                                detail = detail,
+                                                detailLoading = detailLoading,
+                                                detailError = detailError,
+                                                refreshIn = refreshIn,
+                                                timerActive = timerActive,
+                                                onBack = { selectedApp = null }
+                                            )
 
-                                        if (showUploadDialog) {
-                                            AlertDialog(
-                                                onDismissRequest = {
-                                                    if (!uploading) {
-                                                        showUploadDialog = false
-                                                        manualUpload = false
-                                                        pendingUri = null
-                                                    }
-                                                },
-                                                title = { Text("Данные сборки") },
-                                                text = {
-                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        Text(
-                                                            "Имя и код версии не удалось прочитать из файла " +
-                                                                    "(так бывает у AAB-сборок). Введите их вручную — " +
-                                                                    "они должны совпадать с данными сборки.",
-                                                            style = MaterialTheme.typography.bodySmall
-                                                        )
-                                                        OutlinedTextField(
-                                                            value = uploadName,
-                                                            onValueChange = { uploadName = it },
-                                                            label = { Text("versionName (напр. 2.261205)") },
-                                                            singleLine = true,
-                                                            modifier = Modifier.fillMaxWidth()
-                                                        )
-                                                        OutlinedTextField(
-                                                            value = uploadCode,
-                                                            onValueChange = { uploadCode = it },
-                                                            label = { Text("versionCode (напр. 261205)") },
-                                                            singleLine = true,
-                                                            keyboardOptions = KeyboardOptions(
-                                                                keyboardType = KeyboardType.Number
-                                                            ),
-                                                            modifier = Modifier.fillMaxWidth()
-                                                        )
-                                                    }
-                                                },
-                                                confirmButton = {
-                                                    TextButton(
-                                                        onClick = {
+                                            if (showUploadDialog) {
+                                                AlertDialog(
+                                                    onDismissRequest = {
+                                                        if (!uploading) {
                                                             showUploadDialog = false
                                                             manualUpload = false
-                                                            val u = pendingUri
                                                             pendingUri = null
-                                                            val pn = app.packageName
-                                                            if (u != null && pn != null) {
-                                                                scope.launch {
-                                                                    uploadBuild(pn, uploadName, uploadCode.toLong(), u)
+                                                        }
+                                                    },
+                                                    title = { Text("Данные сборки") },
+                                                    text = {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            Text(
+                                                                "Имя и код версии не удалось прочитать из файла " +
+                                                                        "(так бывает у AAB-сборок). Введите их вручную — " +
+                                                                        "они должны совпадать с данными сборки.",
+                                                                style = MaterialTheme.typography.bodySmall
+                                                            )
+                                                            OutlinedTextField(
+                                                                value = uploadName,
+                                                                onValueChange = { uploadName = it },
+                                                                label = { Text("versionName (напр. 2.261205)") },
+                                                                singleLine = true,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                            OutlinedTextField(
+                                                                value = uploadCode,
+                                                                onValueChange = { uploadCode = it },
+                                                                label = { Text("versionCode (напр. 261205)") },
+                                                                singleLine = true,
+                                                                keyboardOptions = KeyboardOptions(
+                                                                    keyboardType = KeyboardType.Number
+                                                                ),
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                        }
+                                                    },
+                                                    confirmButton = {
+                                                        TextButton(
+                                                            onClick = {
+                                                                showUploadDialog = false
+                                                                manualUpload = false
+                                                                val u = pendingUri
+                                                                pendingUri = null
+                                                                val pn = app.packageName
+                                                                if (u != null && pn != null) {
+                                                                    scope.launch {
+                                                                        uploadBuild(pn, uploadName, uploadCode.toLong(), u)
+                                                                    }
+                                                                }
+                                                            },
+                                                            enabled = !uploading &&
+                                                                    uploadName.isNotBlank() &&
+                                                                    uploadCode.toLongOrNull() != null
+                                                        ) { Text("Загрузить") }
+                                                    },
+                                                    dismissButton = {
+                                                        TextButton(onClick = {
+                                                            showUploadDialog = false
+                                                            pendingUri = null
+                                                        }) { Text("Отмена") }
+                                                    }
+                                                )
+                                            }
+
+                                            // Отзывы наезжают поверх версий — тем же слайдом
+                                            AnimatedVisibility(
+                                                visible = showReviews,
+                                                enter = slideInHorizontally(initialOffsetX = { it }),
+                                                exit = slideOutHorizontally(targetOffsetX = { it })
+                                            ) {
+                                                Box(
+                                                    Modifier
+                                                        .fillMaxSize()
+                                                        .background(MaterialTheme.colorScheme.surface)
+                                                ) {
+                                                    var reviewsLoading by remember { mutableStateOf(true) }
+                                                    var reviewsError by remember { mutableStateOf<String?>(null) }
+                                                    var reviewsList by remember {
+                                                        mutableStateOf<List<Review>>(emptyList())
+                                                    }
+                                                    var answering by remember { mutableStateOf(false) }
+                                                    var answerError by remember { mutableStateOf<String?>(null) }
+
+                                                    suspend fun loadReviews() {
+                                                        val pn = app.packageName ?: return
+                                                        val (list, err) = client.getReviews(pn)
+                                                        reviewsList = list
+                                                        reviewsError = err
+                                                    }
+
+                                                    LaunchedEffect(app.packageName) {
+                                                        if (demo) {
+                                                            reviewsList = DemoData.reviews
+                                                            reviewsLoading = false
+                                                            return@LaunchedEffect
+                                                        }
+                                                        if (app.packageName.isNullOrBlank()) {
+                                                            reviewsError = "У этого приложения нет packageName — отзывы доступны только для опубликованных версий."
+                                                        } else {
+                                                            loadReviews()
+                                                        }
+                                                        reviewsLoading = false
+                                                    }
+
+                                                    ReviewsScreen(
+                                                        appName = app.appName ?: "",
+                                                        loading = reviewsLoading,
+                                                        error = reviewsError,
+                                                        reviews = reviewsList,
+                                                        onRetry = {
+                                                            scope.launch {
+                                                                reviewsLoading = true
+                                                                reviewsError = null
+                                                                loadReviews()
+                                                                reviewsLoading = false
+                                                            }
+                                                        },
+                                                        onBack = { showReviews = false },
+                                                        onAnswer = { commentId, text ->
+                                                            scope.launch {
+                                                                if (demo) {
+                                                                    answerError = "В демо-режиме ответы недоступны"
+                                                                    return@launch
+                                                                }
+                                                                answering = true
+                                                                answerError = null
+                                                                val pn = app.packageName
+                                                                if (pn.isNullOrBlank()) {
+                                                                    answering = false
+                                                                    answerError = "packageName недоступен — ответить нельзя."
+                                                                } else {
+                                                                    val err = client.answerReview(pn, commentId, text)
+                                                                    answering = false
+                                                                    if (err == null) {
+                                                                        reviewsLoading = true
+                                                                        loadReviews()
+                                                                        reviewsLoading = false
+                                                                    } else {
+                                                                        answerError = err
+                                                                    }
                                                                 }
                                                             }
                                                         },
-                                                        enabled = !uploading &&
-                                                                uploadName.isNotBlank() &&
-                                                                uploadCode.toLongOrNull() != null
-                                                    ) { Text("Загрузить") }
-                                                },
-                                                dismissButton = {
-                                                    TextButton(onClick = {
-                                                        showUploadDialog = false
-                                                        pendingUri = null
-                                                    }) { Text("Отмена") }
+                                                        answering = answering,
+                                                        answerError = answerError
+                                                    )
                                                 }
-                                            )
+                                            }
                                         }
+                                    }
+                                }
+
+                                // Перенос профилей наезжает поверх настроек
+                                AnimatedVisibility(
+                                    visible = showProfilesSync,
+                                    enter = slideInHorizontally(initialOffsetX = { it }),
+                                    exit = slideOutHorizontally(targetOffsetX = { it })
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        ProfilesSyncScreen(
+                                            store = settings,
+                                            onBack = { showProfilesSync = false }
+                                        )
                                     }
                                 }
                             }

@@ -17,4 +17,5 @@ dependencies {
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.androidx.datastore.preferences)
     implementation(project(":core"))
+    implementation(project(":sync"))
 }

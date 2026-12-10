@@ -20,7 +20,8 @@ import androidx.compose.ui.text.withStyle
 fun SettingsScreen(
     onCheck: (name: String, keyId: String, privateKey: String) -> Unit,
     isChecking: Boolean,
-    result: String?
+    result: String?,
+    onProfilesSync: () -> Unit = {}
 ) {
     var name by remember { mutableStateOf("") }
     var keyId by remember { mutableStateOf("") }
