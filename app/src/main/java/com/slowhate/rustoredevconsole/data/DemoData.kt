@@ -12,7 +12,7 @@ object DemoData {
             appId = 1L,
             appName = "Cycle",
             packageName = "com.slowhate.cycle",
-            appStatus = "ACTIVE",
+            appStatus = "PUBLISHED",
             companyName = "Demo Company"
         ),
         Application(
@@ -26,7 +26,7 @@ object DemoData {
             appId = 3L,
             appName = "RuDevConsole",
             packageName = "com.slowhate.rudevconsole",
-            appStatus = "ACTIVE",
+            appStatus = "PUBLISHED",
             companyName = "Demo Company"
         )
     )
