@@ -18,4 +18,5 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(project(":core"))
     implementation(project(":sync"))
+    implementation(project(":icons"))
 }

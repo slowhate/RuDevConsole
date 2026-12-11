@@ -1,7 +1,7 @@
 package com.slowhate.rustoredevconsole.ui.common
 
 fun statusLabel(status: String): String = when (status) {
-    "ACTIVE" -> "Опубликована"
+    "PUBLISHED" -> "Опубликована"
     "PARTIAL_ACTIVE" -> "Частично опубликована"
     "READY_FOR_PUBLICATION" -> "Одобрено, готово к публикации"
     "PREVIOUS_ACTIVE" -> "Предыдущая версия"
