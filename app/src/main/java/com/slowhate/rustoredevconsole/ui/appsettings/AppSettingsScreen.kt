@@ -3,10 +3,14 @@ package com.slowhate.rustoredevconsole.ui.appsettings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -17,11 +21,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.slowhate.rustoredevconsole.AppLinks
 import myapps.core.SupportAuthorSection
+import myapps.icons.AppIcon
+import myapps.icons.IconSwitcher
+import com.slowhate.rustoredevconsole.R
+
 
 data class ProfileUi(val id: String, val name: String, val isActive: Boolean)
 
@@ -135,6 +147,8 @@ private fun AppearanceSection(
     onThemeChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,19 +159,84 @@ private fun AppearanceSection(
         SectionTitle("Оформление", onBack)
 
         Text("Тема", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemeOptionRow("Системная", theme == "system") { onThemeChange("system") }
+        ThemeOptionRow("Светлая", theme == "light") { onThemeChange("light") }
+        ThemeOptionRow("Тёмная", theme == "dark") { onThemeChange("dark") }
+
+        Text("Иконка приложения", style = MaterialTheme.typography.titleMedium)
+
+        val appIcons = remember {
+            val aliasBase = context.packageName
             listOf(
-                "system" to "Системная",
-                "light" to "Светлая",
-                "dark" to "Тёмная"
-            ).forEach { (value, label) ->
-                FilterChip(
-                    selected = theme == value,
-                    onClick = { onThemeChange(value) },
-                    label = { Text(label) }
+                AppIcon("A", "Тёмная", "$aliasBase.LauncherStyleA", R.drawable.icon_preview_a),
+                AppIcon("B", "Светлая", "$aliasBase.LauncherStyleB", R.drawable.icon_preview_b)
+            )
+        }
+        var selectedIconKey by remember { mutableStateOf(IconSwitcher.getCurrent(context, appIcons).key) }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(appIcons.size) { i ->
+                val icon = appIcons[i]
+                IconStylePreview(
+                    selected = icon.key == selectedIconKey,
+                    label = icon.title,
+                    iconRes = icon.iconRes,
+                    onClick = {
+                        selectedIconKey = icon.key
+                        IconSwitcher.apply(context, appIcons, icon.key)
+                    }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ThemeOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(text = label, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun IconStylePreview(
+    selected: Boolean,
+    label: String,
+    iconRes: Int,
+    onClick: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                .clickable(onClick = onClick)
+        ) {
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
